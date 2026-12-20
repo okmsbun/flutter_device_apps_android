@@ -33,24 +33,39 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
 
   private var receiverRegistered = false
   private var eventSink: EventChannel.EventSink? = null
+
+  // Archived apps and apps removed with their data kept come back through an update sequence.
+  private val removedPackages = mutableSetOf<String>()
   private val receiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
-      val i = intent ?: return
-      val pkg = i.data?.schemeSpecificPart ?: return
-      val replacing = i.extras?.get(Intent.EXTRA_REPLACING) as? Boolean
-      val action = i.action ?: return
-      val type = when (action) {
-        Intent.ACTION_PACKAGE_ADDED -> "installed"
-        Intent.ACTION_PACKAGE_REMOVED -> "removed"
-        Intent.ACTION_PACKAGE_CHANGED,
-        Intent.ACTION_PACKAGE_REPLACED -> "updated"
-        Intent.ACTION_PACKAGE_FULLY_REMOVED -> "removed"
+      val pkg = intent?.data?.schemeSpecificPart ?: return
+      // Android reports an update as REMOVED, ADDED, and REPLACED. Only REPLACED is forwarded.
+      // Archiving also sets EXTRA_REPLACING on REMOVED, but no ADDED or REPLACED follows it.
+      val isUpdateStep = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false) &&
+        !intent.getBooleanExtra(Intent.EXTRA_ARCHIVAL, false)
+      val type = when (intent.action) {
+        Intent.ACTION_PACKAGE_ADDED -> {
+          if (isUpdateStep) return
+          removedPackages.remove(pkg)
+          "installed"
+        }
+        Intent.ACTION_PACKAGE_REMOVED -> {
+          if (isUpdateStep) return
+          removedPackages.add(pkg)
+          "removed"
+        }
+        Intent.ACTION_PACKAGE_REPLACED -> if (removedPackages.remove(pkg)) "installed" else "updated"
+        Intent.ACTION_PACKAGE_CHANGED -> {
+          // The system applies theme overlays after installs and theme changes.
+          if (intent.getStringExtra(EXTRA_REASON) == REASON_OVERLAY_CHANGED) return
+          "updated"
+        }
         else -> return
       }
       val map = mapOf(
         "packageName" to pkg,
         "type" to type,
-        "isReplacing" to replacing
+        "isReplacing" to (type == "updated" && intent.action == Intent.ACTION_PACKAGE_REPLACED)
       )
       mainHandler.post { eventSink?.success(map) }
     }
@@ -358,7 +373,6 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
       addAction(Intent.ACTION_PACKAGE_REMOVED)
       addAction(Intent.ACTION_PACKAGE_CHANGED)
       addAction(Intent.ACTION_PACKAGE_REPLACED)
-      addAction(Intent.ACTION_PACKAGE_FULLY_REMOVED)
       addDataScheme("package")
     }
     appContext.registerReceiver(receiver, f)
@@ -369,6 +383,7 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
     if (!receiverRegistered) return
     try { appContext.unregisterReceiver(receiver) } catch (_: Exception) {}
     receiverRegistered = false
+    removedPackages.clear()
   }
 
   // ---- Helpers ----
@@ -501,5 +516,11 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
     val baos = ByteArrayOutputStream()
     bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
     return baos.toByteArray()
+  }
+
+  private companion object {
+    // Not part of the public SDK. Versions that omit the extra keep forwarding these changes.
+    const val EXTRA_REASON = "android.intent.extra.REASON"
+    const val REASON_OVERLAY_CHANGED = "android.intent.action.OVERLAY_CHANGED"
   }
 }

@@ -14,7 +14,9 @@ import android.graphics.Color
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Looper
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.junit.Before
@@ -991,6 +993,121 @@ internal class FlutterDeviceAppsAndroidPluginTest {
     plugin.onMethodCall(call, mockResult)
 
     verify(mockResult).notImplemented()
+  }
+
+  // ---- App change events ----
+  // Broadcast sequences and extras follow AOSP's BroadcastHelper.
+  @Test
+  fun appChanges_reportsAnInstallOnce() {
+    assertEquals(
+      listOf(changeEvent("installed")),
+      eventsFor(packageIntent(Intent.ACTION_PACKAGE_ADDED))
+    )
+  }
+
+  @Test
+  fun appChanges_reportsAnUpdateOnce() {
+    assertEquals(
+      listOf(changeEvent("updated", isReplacing = true)),
+      eventsFor(
+        packageIntent(Intent.ACTION_PACKAGE_REMOVED, Intent.EXTRA_REPLACING),
+        packageIntent(Intent.ACTION_PACKAGE_ADDED, Intent.EXTRA_REPLACING),
+        packageIntent(Intent.ACTION_PACKAGE_REPLACED, Intent.EXTRA_REPLACING)
+      )
+    )
+  }
+
+  @Test
+  fun appChanges_reportsAnUninstallOnce() {
+    assertEquals(
+      listOf(changeEvent("removed")),
+      eventsFor(
+        packageIntent(Intent.ACTION_PACKAGE_REMOVED, Intent.EXTRA_DATA_REMOVED),
+        packageIntent(Intent.ACTION_PACKAGE_FULLY_REMOVED, Intent.EXTRA_DATA_REMOVED)
+      )
+    )
+  }
+
+  @Test
+  fun appChanges_reportsAnUninstallThatKeepsData() {
+    assertEquals(
+      listOf(changeEvent("removed")),
+      eventsFor(packageIntent(Intent.ACTION_PACKAGE_REMOVED))
+    )
+  }
+
+  @Test
+  fun appChanges_reportsArchivingAsRemoved() {
+    assertEquals(
+      listOf(changeEvent("removed")),
+      eventsFor(packageIntent(Intent.ACTION_PACKAGE_REMOVED, Intent.EXTRA_REPLACING, Intent.EXTRA_ARCHIVAL))
+    )
+  }
+
+  @Test
+  fun appChanges_reportsComponentChangesAsUpdatedWithoutReplacement() {
+    assertEquals(
+      listOf(changeEvent("updated")),
+      eventsFor(packageIntent(Intent.ACTION_PACKAGE_CHANGED))
+    )
+  }
+
+  @Test
+  fun appChanges_reportsARestoredAppAsInstalled() {
+    val updateSequence = arrayOf(
+      packageIntent(Intent.ACTION_PACKAGE_REMOVED, Intent.EXTRA_REPLACING),
+      packageIntent(Intent.ACTION_PACKAGE_ADDED, Intent.EXTRA_REPLACING),
+      packageIntent(Intent.ACTION_PACKAGE_REPLACED, Intent.EXTRA_REPLACING)
+    )
+    assertEquals(
+      listOf(changeEvent("removed"), changeEvent("installed"), changeEvent("updated", isReplacing = true)),
+      eventsFor(
+        packageIntent(Intent.ACTION_PACKAGE_REMOVED, Intent.EXTRA_REPLACING, Intent.EXTRA_ARCHIVAL),
+        *updateSequence,
+        *updateSequence
+      )
+    )
+  }
+
+  @Test
+  fun appChanges_reportsAnUpdateAfterAReinstallAsUpdated() {
+    assertEquals(
+      listOf(changeEvent("removed"), changeEvent("installed"), changeEvent("updated", isReplacing = true)),
+      eventsFor(
+        packageIntent(Intent.ACTION_PACKAGE_REMOVED),
+        packageIntent(Intent.ACTION_PACKAGE_ADDED),
+        packageIntent(Intent.ACTION_PACKAGE_REPLACED, Intent.EXTRA_REPLACING)
+      )
+    )
+  }
+
+  @Test
+  fun appChanges_ignoresThemeOverlayChanges() {
+    val overlayChange = packageIntent(Intent.ACTION_PACKAGE_CHANGED)
+      .putExtra("android.intent.extra.REASON", "android.intent.action.OVERLAY_CHANGED")
+    assertEquals(emptyList<Any?>(), eventsFor(overlayChange))
+  }
+
+  private fun changeEvent(type: String, isReplacing: Boolean = false): Map<String, Any?> =
+    mapOf("packageName" to "com.example.app", "type" to type, "isReplacing" to isReplacing)
+
+  private fun packageIntent(action: String, vararg trueExtras: String): Intent =
+    Intent(action, Uri.parse("package:com.example.app")).apply {
+      for (extra in trueExtras) putExtra(extra, true)
+    }
+
+  private fun eventsFor(vararg intents: Intent): List<Any?> {
+    val events = mutableListOf<Any?>()
+    plugin.onListen(null, object : EventChannel.EventSink {
+      override fun success(event: Any?) { events.add(event) }
+      override fun error(code: String, message: String?, details: Any?) = fail("Unexpected error: $code")
+      override fun endOfStream() = fail("Unexpected end of stream")
+    })
+    val context = RuntimeEnvironment.getApplication()
+    for (intent in intents) context.sendBroadcast(intent)
+    Shadows.shadowOf(Looper.getMainLooper()).idle()
+    plugin.onCancel(null)
+    return events
   }
 
   // ---- startAppChangeStream / stopAppChangeStream ----
