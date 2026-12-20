@@ -549,6 +549,25 @@ internal class FlutterDeviceAppsAndroidPluginTest {
 
   @Test
   @Config(sdk = [28, 33])
+  fun listApps_skipsLabelsAndIconsForExcludedSystemApps() {
+    val user = createListPackage("com.example.user")
+    val system = createListPackage("com.example.system", ApplicationInfo.FLAG_SYSTEM)
+    val packageManager = mockListPackageManager(listOf(user, system))
+    val testPlugin = TestableFlutterDeviceAppsAndroidPlugin(RuntimeEnvironment.getApplication(), packageManager)
+
+    for (onlyLaunchable in listOf(false, true)) {
+      val apps = queryApps(testPlugin, mapOf("onlyLaunchable" to onlyLaunchable, "includeIcons" to true))
+      assertEquals(listOf("com.example.user"), apps.map { it["packageName"] })
+      assertNotNull(apps.single()["iconBytes"])
+    }
+
+    val systemInfo = checkNotNull(system.applicationInfo)
+    verify(packageManager, Mockito.never()).getApplicationLabel(systemInfo)
+    verify(packageManager, Mockito.never()).getApplicationIcon(systemInfo)
+  }
+
+  @Test
+  @Config(sdk = [28, 33])
   fun listApps_omittedNullAndEmptyFiltersPreserveListing() {
     val packages = listOf(createListPackage("com.example.user"), createListPackage("org.other.app"))
     val packageManager = mockListPackageManager(packages)
