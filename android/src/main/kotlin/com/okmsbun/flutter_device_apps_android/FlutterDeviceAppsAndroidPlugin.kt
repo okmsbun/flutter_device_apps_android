@@ -6,12 +6,14 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.annotation.NonNull
+import androidx.annotation.RequiresApi
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
@@ -94,11 +96,12 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
         val includeSystem = call.argument<Boolean>("includeSystem") ?: false
         val onlyLaunchable = call.argument<Boolean>("onlyLaunchable") ?: true
         val includeIcons = call.argument<Boolean>("includeIcons") ?: false
+        val unmaskedIcons = call.argument<Boolean>("unmaskedIcons") ?: false
         val packageNamePrefix = call.argument<String>("packageNamePrefix")
         val packageNameContains = call.argument<String>("packageNameContains")
         scope.launch {
           try {
-            val apps = listAppsInternal(includeSystem, onlyLaunchable, includeIcons, packageNamePrefix, packageNameContains)
+            val apps = listAppsInternal(includeSystem, onlyLaunchable, includeIcons, unmaskedIcons, packageNamePrefix, packageNameContains)
             mainHandler.post { result.success(apps) }
           } catch (e: Exception) {
             mainHandler.post { result.error("ERR_LIST", e.message, null) }
@@ -108,10 +111,11 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
       "getApp" -> {
         val pkg = call.argument<String>("packageName")
         val includeIcon = call.argument<Boolean>("includeIcon") ?: false
+        val unmaskedIcon = call.argument<Boolean>("unmaskedIcon") ?: false
         if (pkg == null) return result.error("ARG", "packageName required", null)
         scope.launch {
           try {
-            val m = getAppMap(pkg, includeIcon)
+            val m = getAppMap(pkg, includeIcon, unmaskedIcon)
             mainHandler.post { result.success(m) }
           } catch (e: Exception) {
             mainHandler.post { result.error("ERR_GET", e.message, null) }
@@ -124,13 +128,14 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
           return result.error("ARG", "packageNames must be a list of strings", null)
         }
         val includeIcons = call.argument<Boolean>("includeIcons") ?: false
+        val unmaskedIcons = call.argument<Boolean>("unmaskedIcons") ?: false
         scope.launch {
           try {
             val apps = packageNames.asSequence()
               .filterIsInstance<String>()
               .filter { it.isNotBlank() }
               .distinct()
-              .mapNotNull { getAppMap(it, includeIcons) }
+              .mapNotNull { getAppMap(it, includeIcons, unmaskedIcons) }
               .toList()
             mainHandler.post { result.success(apps) }
           } catch (e: Exception) {
@@ -169,10 +174,11 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
       }
       "getAppIcon" -> {
         val pkg = call.argument<String>("packageName")
+        val unmasked = call.argument<Boolean>("unmasked") ?: false
         if (pkg.isNullOrBlank()) return result.error("ARG", "packageName required", null)
         scope.launch {
           try {
-            val bytes = drawableToBytes(pm.getApplicationIcon(pkg))
+            val bytes = drawableToBytes(pm.getApplicationIcon(pkg), unmasked)
             mainHandler.post { result.success(bytes) }
           } catch (_: PackageManager.NameNotFoundException) {
             mainHandler.post { result.success(null) }
@@ -391,6 +397,7 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
     includeSystem: Boolean,
     onlyLaunchable: Boolean,
     includeIcons: Boolean,
+    unmaskedIcons: Boolean,
     packageNamePrefix: String?,
     packageNameContains: String?
   ): List<Map<String, Any?>> {
@@ -404,7 +411,7 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
       if (!packageNamePrefix.isNullOrEmpty() && !pkg.startsWith(packageNamePrefix)) return@mapNotNull null
       if (!packageNameContains.isNullOrEmpty() && !pkg.contains(packageNameContains)) return@mapNotNull null
       try {
-        getAppMap(pkg, includeIcons, includeSystem)
+        getAppMap(pkg, includeIcons, unmaskedIcons, includeSystem)
       } catch (_: Exception) { null }
     }
   }
@@ -412,6 +419,7 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
   private fun getAppMap(
     packageName: String,
     includeIcon: Boolean,
+    unmaskedIcon: Boolean = false,
     includeSystem: Boolean = true
   ): Map<String, Any?>? {
     val pInfo: PackageInfo = try {
@@ -462,7 +470,7 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
     val iconBytes: ByteArray? = if (includeIcon) {
       try {
         val drawable = pm.getApplicationIcon(aInfo)
-        drawableToBytes(drawable)
+        drawableToBytes(drawable, unmaskedIcon)
       } catch (_: Exception) {
         null
       }
@@ -500,9 +508,11 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
   }
   
 
-  private fun drawableToBytes(drawable: Drawable): ByteArray {
-    val bmp = when (drawable) {
-      is BitmapDrawable -> drawable.bitmap
+  private fun drawableToBytes(drawable: Drawable, unmasked: Boolean = false): ByteArray {
+    val bmp = when {
+      unmasked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable ->
+        renderUnmasked(drawable)
+      drawable is BitmapDrawable -> drawable.bitmap
       else -> {
         val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
         val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
@@ -516,6 +526,23 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
     val baos = ByteArrayOutputStream()
     bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
     return baos.toByteArray()
+  }
+
+  // Draws the layers without the launcher mask. They extend 25% past the drawable bounds,
+  // so the bitmap keeps the full square that the mask would cut.
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun renderUnmasked(drawable: AdaptiveIconDrawable): Bitmap {
+    val w = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
+    val h = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
+    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val dx = w / 4
+    val dy = h / 4
+    listOfNotNull(drawable.background, drawable.foreground).forEach { layer ->
+      layer.setBounds(-dx, -dy, w + dx, h + dy)
+      layer.draw(c)
+    }
+    return b
   }
 
   private companion object {

@@ -1,3 +1,7 @@
+## 2.4.0
+
+- Added `unmasked` to `getAppIcon()`, `unmaskedIcon` to `getApp()`, and `unmaskedIcons` to `listApps()` and `getApps()`. They return adaptive icons as full squares without the device's icon shape, so you can apply your own. Legacy icons and Android 7.1 or lower are unaffected. Icons are unchanged by default.
+
 ## 2.3.0
 
 - Fixed `appChanges` reporting one change as several events. An update now sends only `updated`, and an uninstall sends `removed` once.

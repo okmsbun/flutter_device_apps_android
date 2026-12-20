@@ -53,6 +53,7 @@ void main() {
         'includeSystem': false,
         'onlyLaunchable': true,
         'includeIcons': false,
+        'unmaskedIcons': false,
         'packageNamePrefix': null,
         'packageNameContains': null,
       });
@@ -63,6 +64,7 @@ void main() {
         includeSystem: true,
         onlyLaunchable: false,
         includeIcons: true,
+        unmaskedIcons: true,
         packageNamePrefix: 'com.',
         packageNameContains: 'example',
       );
@@ -72,6 +74,7 @@ void main() {
         'includeSystem': true,
         'onlyLaunchable': false,
         'includeIcons': true,
+        'unmaskedIcons': true,
         'packageNamePrefix': 'com.',
         'packageNameContains': 'example',
       });
@@ -83,6 +86,7 @@ void main() {
         'includeSystem': false,
         'onlyLaunchable': true,
         'includeIcons': false,
+        'unmaskedIcons': false,
         'packageNamePrefix': '',
         'packageNameContains': '',
       });
@@ -94,6 +98,7 @@ void main() {
         'includeSystem': false,
         'onlyLaunchable': true,
         'includeIcons': false,
+        'unmaskedIcons': false,
         'packageNamePrefix': 'com.example.',
         'packageNameContains': null,
       });
@@ -137,13 +142,32 @@ void main() {
       expect(methodCalls.first.arguments, {
         'packageName': 'com.example.app1',
         'includeIcon': false,
+        'unmaskedIcon': false,
       });
     });
 
     test('calls method channel with includeIcon true', () async {
       await FlutterDeviceAppsAndroid.getApp('com.example.app1', includeIcon: true);
 
-      expect(methodCalls.first.arguments, {'packageName': 'com.example.app1', 'includeIcon': true});
+      expect(methodCalls.first.arguments, {
+        'packageName': 'com.example.app1',
+        'includeIcon': true,
+        'unmaskedIcon': false,
+      });
+    });
+
+    test('forwards unmaskedIcon', () async {
+      await FlutterDeviceAppsAndroid.getApp(
+        'com.example.app1',
+        includeIcon: true,
+        unmaskedIcon: true,
+      );
+
+      expect(methodCalls.single.arguments, {
+        'packageName': 'com.example.app1',
+        'includeIcon': true,
+        'unmaskedIcon': true,
+      });
     });
 
     test('returns AndroidAppInfo when app exists', () async {
@@ -176,7 +200,11 @@ void main() {
       final List<AndroidAppInfo> apps = await FlutterDeviceAppsAndroid.getApps(names);
       expect(methodCalls, hasLength(1));
       expect(methodCalls.single.method, 'getApps');
-      expect(methodCalls.single.arguments, {'packageNames': names, 'includeIcons': false});
+      expect(methodCalls.single.arguments, {
+        'packageNames': names,
+        'includeIcons': false,
+        'unmaskedIcons': false,
+      });
       expect(apps.map((app) => app.packageName), ['com.example.app2', 'com.example.app1']);
       expect(apps.first.uid, 10124);
     });
@@ -193,13 +221,15 @@ void main() {
           ];
         },
       );
-      final List<AndroidAppInfo> apps = await FlutterDeviceAppsAndroid.getApps([
-        'com.example.app2',
-        'com.example.app1',
-      ], includeIcons: true);
+      final List<AndroidAppInfo> apps = await FlutterDeviceAppsAndroid.getApps(
+        ['com.example.app2', 'com.example.app1'],
+        includeIcons: true,
+        unmaskedIcons: true,
+      );
       expect(methodCalls.single.arguments, {
         'packageNames': ['com.example.app2', 'com.example.app1'],
         'includeIcons': true,
+        'unmaskedIcons': true,
       });
       expect(apps.first.iconBytes, bytes);
       expect(apps.last.iconBytes, isNull);
@@ -215,7 +245,11 @@ void main() {
         },
       );
       expect(await FlutterDeviceAppsAndroid.getApps([]), isEmpty);
-      expect(methodCalls.single.arguments, {'packageNames': <String>[], 'includeIcons': false});
+      expect(methodCalls.single.arguments, {
+        'packageNames': <String>[],
+        'includeIcons': false,
+        'unmaskedIcons': false,
+      });
     });
 
     test('propagates native errors', () async {
@@ -382,7 +416,12 @@ void main() {
       expect(bytes, Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]));
       expect(methodCalls, hasLength(1));
       expect(methodCalls.first.method, 'getAppIcon');
-      expect(methodCalls.first.arguments, {'packageName': 'com.example.app1'});
+      expect(methodCalls.first.arguments, {'packageName': 'com.example.app1', 'unmasked': false});
+    });
+
+    test('forwards unmasked', () async {
+      await FlutterDeviceAppsAndroid.getAppIcon('com.example.app1', unmasked: true);
+      expect(methodCalls.single.arguments, {'packageName': 'com.example.app1', 'unmasked': true});
     });
 
     test('returns null for an unavailable package', () async {

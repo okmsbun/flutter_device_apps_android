@@ -1,6 +1,6 @@
 name: flutter_device_apps_android
 description: Flutter plugin for Android app discovery, management, and packaged technology detection.
-version: 2.3.0
+version: 2.4.0
 repository: https://github.com/okmsbun/flutter_device_apps_android
 issue_tracker: https://github.com/okmsbun/flutter_device_apps_android/issues
 topics:

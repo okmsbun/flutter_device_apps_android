@@ -60,6 +60,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
   bool _includeSystem = false;
   bool _onlyLaunchable = true;
   bool _includeIcons = false;
+  bool _unmaskedIcons = false;
 
   @override
   void initState() {
@@ -88,6 +89,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
         includeSystem: _includeSystem,
         onlyLaunchable: _onlyLaunchable,
         includeIcons: _includeIcons,
+        unmaskedIcons: _unmaskedIcons,
         packageNamePrefix: _packageNamePrefixController.text,
         packageNameContains: _packageNameContainsController.text,
       );
@@ -121,6 +123,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
       final apps = await FlutterDeviceAppsAndroid.getApps(
         packageNames,
         includeIcons: _includeBatchIcons,
+        unmaskedIcons: _unmaskedIcons,
       );
       if (!mounted) return;
       setState(() {
@@ -149,6 +152,7 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
       final app = await FlutterDeviceAppsAndroid.getApp(
         packageName,
         includeIcon: _includeDetailIcon,
+        unmaskedIcon: _unmaskedIcons,
       );
       if (!mounted) return;
       if (app != null) {
@@ -308,7 +312,10 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
       _statusMessage = 'Loading icon for $packageName...';
     });
     try {
-      final bytes = await FlutterDeviceAppsAndroid.getAppIcon(packageName);
+      final bytes = await FlutterDeviceAppsAndroid.getAppIcon(
+        packageName,
+        unmasked: _unmaskedIcons,
+      );
       if (!mounted) return;
       setState(() {
         _iconQueried = true;
@@ -556,6 +563,11 @@ class _AppManagerScreenState extends State<AppManagerScreen> {
                   'Include Icons',
                   _includeIcons,
                   (value) => setState(() => _includeIcons = value ?? false),
+                ),
+                _buildCompactCheckbox(
+                  'Unmasked Icons',
+                  _unmaskedIcons,
+                  (value) => setState(() => _unmaskedIcons = value ?? false),
                 ),
               ],
             ),
