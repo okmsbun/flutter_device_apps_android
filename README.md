@@ -19,8 +19,8 @@ Requires Android API 24+, Flutter 3.44+, and Dart 3.12+.
 
 ## Main package
 
-`flutter_device_apps` provides a single entry point for Android and macOS APIs
-and uses this plugin on Android. [Main package](https://pub.dev/packages/flutter_device_apps) · [Main package README](https://github.com/okmsbun/flutter_device_apps#readme)
+`flutter_device_apps` provides a single entry point for the Android, iOS, macOS,
+and Linux packages and uses this plugin on Android. [Main package](https://pub.dev/packages/flutter_device_apps) · [Main package README](https://github.com/okmsbun/flutter_device_apps#readme)
 
 ## Usage
 
@@ -100,6 +100,18 @@ final subscription = FlutterDeviceAppsAndroid.appChanges.listen(
   onError: (error) => print(error),
 );
 ```
+
+Each install, update, or removal produces one event.
+
+| Event type | Sent when |
+| --- | --- |
+| `installed` | An app is installed, or restored after a removal seen by the same stream. |
+| `updated` | An app is updated (`isReplacing` is `true`), or enabled, disabled, or has a component changed (`isReplacing` is `false`). |
+| `removed` | An app is uninstalled or archived. |
+
+Events arrive while the stream has a listener. Call `listApps()` after you
+subscribe to catch earlier changes. If your app installed the changed app,
+Android can deliver its updates and removals twice.
 
 Stop listening with `await subscription.cancel()`.
 

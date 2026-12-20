@@ -64,6 +64,9 @@ abstract final class FlutterDeviceAppsAndroid {
   }
 
   /// Watches app installs, updates, and removals while the stream has listeners.
+  ///
+  /// Each install, update, or removal produces one event. If this app installed
+  /// the changed app, Android can deliver its updates and removals twice.
   static Stream<AndroidAppChangeEvent> get appChanges => _isAndroid
       ? _controller.stream
       : Stream<AndroidAppChangeEvent>.error(UnsupportedError(_unsupportedMessage));
