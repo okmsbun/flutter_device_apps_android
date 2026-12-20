@@ -151,7 +151,7 @@ void main() {
     expect(find.text('Installed Apps (2)'), findsOneWidget);
     await tester.enterText(input('Package name prefix'), 'com.');
     await tester.enterText(input('Package name contains'), 'example');
-    for (final label in ['System Apps', 'Launchable Only', 'Include Icons']) {
+    for (final label in ['System Apps', 'Launchable Only', 'Include Icons', 'Unmasked Icons']) {
       await tester.tap(find.text(label));
       await tester.pump();
     }
@@ -160,6 +160,7 @@ void main() {
       'includeSystem': true,
       'onlyLaunchable': false,
       'includeIcons': true,
+      'unmaskedIcons': true,
       'packageNamePrefix': 'com.',
       'packageNameContains': 'example',
     });
@@ -213,6 +214,7 @@ void main() {
     expect(calls.single.arguments, {
       'packageNames': ['org.other.app', 'com.missing.app', 'com.example.app', 'org.other.app'],
       'includeIcons': true,
+      'unmaskedIcons': false,
     });
     expect(find.text('Installed Apps (2)'), findsOneWidget);
     expect(find.text('Found 2 requested apps'), findsOneWidget);
@@ -231,7 +233,11 @@ void main() {
     await tester.tap(find.text('Specific Apps'));
     await tester.pumpAndSettle();
     await press(tester, 'Load Specific Apps');
-    expect(calls.last.arguments, {'packageNames': <String>[], 'includeIcons': false});
+    expect(calls.last.arguments, {
+      'packageNames': <String>[],
+      'includeIcons': false,
+      'unmaskedIcons': false,
+    });
     expect(find.text('Installed Apps (0)'), findsOneWidget);
     await tester.enterText(input('Package names'), 'com.error.app');
     await press(tester, 'Load Specific Apps');
@@ -351,6 +357,7 @@ void main() {
     expect(calls.firstWhere((call) => call.method == 'getApp').arguments, {
       'packageName': 'com.example.app',
       'includeIcon': true,
+      'unmaskedIcon': false,
     });
     for (final value in [
       '1.2.3 (123)',
@@ -380,6 +387,7 @@ void main() {
     expect(calls.lastWhere((call) => call.method == 'getApp').arguments, {
       'packageName': 'com.example.app',
       'includeIcon': false,
+      'unmaskedIcon': false,
     });
     await disposeExample(tester);
   });
