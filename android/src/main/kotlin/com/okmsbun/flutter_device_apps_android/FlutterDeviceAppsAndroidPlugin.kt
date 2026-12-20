@@ -389,17 +389,16 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
       if (!packageNamePrefix.isNullOrEmpty() && !pkg.startsWith(packageNamePrefix)) return@mapNotNull null
       if (!packageNameContains.isNullOrEmpty() && !pkg.contains(packageNameContains)) return@mapNotNull null
       try {
-        val m = getAppMap(pkg, includeIcons)
-        if (m == null) null
-        else {
-          val isSystem = (m["isSystem"] as? Boolean) ?: false
-          if (!includeSystem && isSystem) null else m
-        }
+        getAppMap(pkg, includeIcons, includeSystem)
       } catch (_: Exception) { null }
     }
   }
 
-  private fun getAppMap(packageName: String, includeIcon: Boolean): Map<String, Any?>? {
+  private fun getAppMap(
+    packageName: String,
+    includeIcon: Boolean,
+    includeSystem: Boolean = true
+  ): Map<String, Any?>? {
     val pInfo: PackageInfo = try {
       if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
         pm.getPackageInfo(
@@ -416,9 +415,12 @@ open class FlutterDeviceAppsAndroidPlugin : FlutterPlugin, MethodChannel.MethodC
   
     val aInfo: ApplicationInfo = pInfo.applicationInfo ?: return null
 
+    val isSystem = (aInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+    // Skip filtered system apps before loading their labels, sizes, and icons.
+    if (!includeSystem && isSystem) return null
+
     val category: Int? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) aInfo.category else null
 
-    val isSystem = (aInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
     val isOnExternalStorage = (aInfo.flags and ApplicationInfo.FLAG_EXTERNAL_STORAGE) != 0
     val apkPaths = mutableListOf<String>().apply {
       aInfo.sourceDir?.let { add(it) }

@@ -1,3 +1,7 @@
+## 2.2.1
+
+- Improved `listApps()` performance by skipping labels, APK sizes, and icons for system apps excluded by `includeSystem: false`. Results are unchanged.
+
 ## 2.2.0
 
 - Added `detectAppTechnologies()` with separate lists for frameworks, programming languages, UI toolkits, game engines, runtimes, and libraries.
