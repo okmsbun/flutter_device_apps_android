@@ -64,6 +64,18 @@ final apps = await FlutterDeviceAppsAndroid.getApps(
 
 `getApp()` returns `null` if the app is unavailable. `getApps()` returns `[]` when no apps are found.
 
+### Get icons without the device shape
+
+Icons come with the device's icon shape, such as a circle or squircle. To apply your own shape, request unmasked icons:
+
+```dart
+final icon = await FlutterDeviceAppsAndroid.getAppIcon('com.whatsapp', unmasked: true);
+
+final apps = await FlutterDeviceAppsAndroid.listApps(includeIcons: true, unmaskedIcons: true);
+```
+
+`getApp()` takes `unmaskedIcon` and `getApps()` takes `unmaskedIcons`. Only adaptive icons on Android 8.0+ are unmasked. Legacy icons are returned unchanged.
+
 ### Detect packaged app technologies
 
 ```dart
@@ -121,7 +133,7 @@ All methods below belong to `FlutterDeviceAppsAndroid`.
 
 | Method                                 | Purpose                                                 |
 | -------------------------------------- | ------------------------------------------------------- |
-| `getAppIcon(packageName)`              | Get PNG icon bytes.                                     |
+| `getAppIcon(packageName, unmasked:)`   | Get PNG icon bytes, optionally without the icon shape.  |
 | `isAppInstalled(packageName)`          | Check whether the app is installed and visible.         |
 | `isSystemApp(packageName)`             | Check system app status. Returns `null` if unavailable. |
 | `isAppEnabled(packageName)`            | Check enabled status. Returns `null` if unavailable.    |
