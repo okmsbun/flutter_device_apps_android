@@ -1,5 +1,9 @@
-## 2.2.1
+## 2.3.0
 
+- Fixed `appChanges` reporting one change as several events. An update now sends only `updated`, and an uninstall sends `removed` once.
+- **Behavior change:** updates no longer send `removed` and `installed` events with `isReplacing: true`. Use `updated` events, where `isReplacing` is `true` for updates and `false` for other changes.
+- Archived apps are reported as `removed` with `isReplacing: false`, and as `installed` when restored while the stream is active.
+- Stopped reporting system theme overlay changes as app updates.
 - Improved `listApps()` performance by skipping labels, APK sizes, and icons for system apps excluded by `includeSystem: false`. Results are unchanged.
 
 ## 2.2.0

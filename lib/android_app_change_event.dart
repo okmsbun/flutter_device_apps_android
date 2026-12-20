@@ -1,12 +1,15 @@
 /// Represents the type of change that occurred to an app.
 enum AndroidAppChangeType {
-  /// The app was newly installed on the device.
+  /// The app was installed, or restored after a removal seen by the same stream.
   installed,
 
-  /// The app was removed/uninstalled from the device.
+  /// The app was uninstalled or archived.
   removed,
 
-  /// The app was updated to a new version.
+  /// The app was replaced by an update, or the app or one of its components was
+  /// changed, such as by being enabled or disabled.
+  ///
+  /// [AndroidAppChangeEvent.isReplacing] is true for an update.
   updated,
 }
 
@@ -43,7 +46,9 @@ class AndroidAppChangeEvent {
   /// The type of change that occurred to the app.
   final AndroidAppChangeType? type;
 
-  /// Whether this change is part of a replacement operation (e.g., app update).
+  /// Whether an app update caused this change.
+  ///
+  /// True only for [AndroidAppChangeType.updated] events caused by an update.
   final bool? isReplacing;
 
   /// Converts this [AndroidAppChangeEvent] to a map representation.
